@@ -20,38 +20,6 @@
   notify: restart auditd
   when: astra117_audit_manage | bool
 
-- name: Найти штатные постоянные правила аудита
-  ansible.builtin.find:
-    paths: /etc/audit/rules.d
-    patterns: '*.rules'
-    excludes: '90-astra117.rules'
-    use_regex: false
-  register: astra117_existing_audit_files
-  when: astra117_audit_manage | bool
-
-- name: Прочитать штатные постоянные правила аудита
-  ansible.builtin.slurp:
-    src: '{{ item.path }}'
-  loop: '{{ astra117_existing_audit_files.files | default([]) }}'
-  register: astra117_existing_audit_contents
-  changed_when: false
-  when: astra117_audit_manage | bool
-
-- name: Исключить дублирующиеся правила аудита
-  ansible.builtin.set_fact:
-    astra117_audit_rule_selection: >-
-      {{ astra117_audit_rules | astra117_dedup_audit_rules(
-           astra117_existing_audit_contents.results | default([])
-           | map(attribute='content') | map('b64decode') | join('\n')) }}
-  when: astra117_audit_manage | bool
-
-- name: Показать правила аудита, уже присутствующие в ОС
-  ansible.builtin.debug:
-    msg: 'Сохранены штатные правила, повторное добавление не требуется: {{ astra117_audit_rule_selection.skipped }}'
-  when: >-
-    astra117_audit_manage | bool
-    and astra117_audit_rule_selection.skipped | length > 0
-
 - name: Установить постоянные правила аудита
   ansible.builtin.template:
     src: audit.rules.j2

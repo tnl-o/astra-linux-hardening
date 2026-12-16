@@ -2,7 +2,7 @@
 -D
 -b 8192
 -f 1
-{% for rule in astra117_audit_rule_selection.rules %}
+{% for rule in astra117_audit_rules %}
 {{ rule }}
 {% endfor %}
 {% if astra117_audit_immutable | bool %}
