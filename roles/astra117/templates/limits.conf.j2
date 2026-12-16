@@ -1,0 +1,8 @@
+# Управляется Ansible, роль astra117. УПД.7.
+{% for group in astra117_maxlogins_exempt_groups %}
+# Для административной группы {{ group }} оставлен аварийный доступ.
+{% endfor %}
+* - maxlogins {{ astra117_max_logins }}
+{% for group in astra117_maxlogins_exempt_groups %}
+%{{ group }} - maxlogins unlimited
+{% endfor %}

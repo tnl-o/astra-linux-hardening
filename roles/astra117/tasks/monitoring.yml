@@ -1,0 +1,31 @@
+---
+- name: Установить Zabbix Agent
+  ansible.builtin.apt:
+    name: zabbix-agent
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: astra117_manage_packages | bool
+
+- name: Создать каталог дополнительных настроек Zabbix Agent
+  ansible.builtin.file:
+    path: /etc/zabbix/zabbix_agentd.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Настроить подключение Zabbix Agent к серверу мониторинга
+  ansible.builtin.template:
+    src: zabbix-agent.conf.j2
+    dest: /etc/zabbix/zabbix_agentd.d/90-astra117.conf
+    owner: root
+    group: zabbix
+    mode: '0640'
+  notify: restart zabbix-agent
+
+- name: Включить Zabbix Agent
+  ansible.builtin.service:
+    name: zabbix-agent
+    enabled: true
+    state: started

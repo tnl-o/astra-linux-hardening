@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+umask 077
+DEST='{{ astra117_libvirt_backup_dir }}'
+STAMP="$(date +%Y%m%dT%H%M%S)"
+mkdir -p "$DEST/xml"
+tar --xattrs --acls -czf "$DEST/libvirt-config-$STAMP.tar.gz" /etc/libvirt
+for vm in $(virsh -c qemu:///system list --all --name); do
+    virsh -c qemu:///system dumpxml "$vm" > "$DEST/xml/$vm.xml"
+done
+{% if astra117_libvirt_backup_online | bool %}
+{% for vm in astra117_libvirt_backup_vms %}
+virsh -c qemu:///system backup-begin '{{ vm }}'
+{% endfor %}
+{% endif %}
+find "$DEST" -maxdepth 1 -name 'libvirt-config-*.tar.gz' -type f -mtime +{{ astra117_libvirt_backup_retention_days | default(30) }} -delete

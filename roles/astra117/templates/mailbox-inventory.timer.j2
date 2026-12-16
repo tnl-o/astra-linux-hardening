@@ -1,0 +1,10 @@
+[Unit]
+Description=Расписание инвентаризации почтовых ящиков (Astra 117)
+
+[Timer]
+OnCalendar={{ astra117_mailbox_inventory_schedule }}
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

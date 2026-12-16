@@ -1,0 +1,8 @@
+# Управляется Ansible, роль astra117. РСБ.3.
+[Time]
+{% if astra117_ntp_servers | length > 0 %}
+NTP={{ astra117_ntp_servers | join(' ') }}
+{% endif %}
+{% if astra117_ntp_fallback_servers | length > 0 %}
+FallbackNTP={{ astra117_ntp_fallback_servers | join(' ') }}
+{% endif %}

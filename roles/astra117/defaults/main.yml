@@ -1,0 +1,180 @@
+---
+# Уровень защищенности: enhanced (Воронеж) или maximum (Смоленск).
+astra117_profile: enhanced
+astra117_allow_disruptive: false
+astra117_manage_packages: true
+astra117_backup_dir: /var/backups/astra117
+
+# ИАФ.1/ИАФ.3, УПД.3/УПД.4: локальная парольная политика и блокировки.
+astra117_pam_manage: true
+astra117_password_minlen: 12
+astra117_password_retry: 3
+astra117_password_dcredit: -1
+astra117_password_ucredit: -1
+astra117_password_lcredit: -1
+astra117_password_ocredit: -1
+astra117_password_remember: 5
+astra117_password_max_days: 90
+astra117_password_min_days: 1
+astra117_password_warn_age: 7
+astra117_faillock_deny: 5
+astra117_faillock_per_user: true
+astra117_faillock_interval: 900
+astra117_faillock_unlock_time: 600
+astra117_account_inactive_days: 90
+astra117_useradd_inactive_days: 30
+
+# УПД.3: список пуст по умолчанию, существующие учётные записи не удаляются.
+# expires — время в секундах Unix, groups — список дополнительных групп.
+astra117_local_users: []
+# Пример:
+# astra117_local_users:
+#   - name: operator
+#     state: present
+#     groups: [users]
+#     locked: false
+#     expires: 1767225600
+#     faillog_max: 5
+
+# ИАФ.2/ИАФ.4: правила СКПУ задаются по РКСЗ.1, п.14.
+astra117_pdac_audit_enable: true
+astra117_pdac_rules: []
+# Пример:
+# astra117_pdac_rules:
+#   - 'name=dev_2,desc="flashdisk-2",allow,dev=/dev/sdb1'
+astra117_pdac_rules_absent: []
+
+# УПД.7/УПД.8.
+astra117_max_logins: 2
+astra117_maxlogins_exempt_groups: [astra-admin]
+astra117_fly_lock_manage: true
+astra117_screensaver_delay: 600
+astra117_locker_on_dpms: true
+astra117_locker_on_sleep: true
+astra117_locker_on_switch: true
+astra117_locker_on_lid: true
+
+# РСБ.1–РСБ.5: аудит и штатная подсистема событий Astra.
+astra117_audit_manage: true
+astra117_audit_space_left_mb: 1024
+astra117_audit_admin_space_left_mb: 512
+astra117_audit_max_log_file: 50
+astra117_audit_num_logs: 10
+astra117_audit_rules:
+  - '-w /etc/passwd -p wa -k identity'
+  - '-w /etc/shadow -p wa -k identity'
+  - '-w /etc/group -p wa -k identity'
+  - '-w /etc/gshadow -p wa -k identity'
+  - '-w /etc/pam.d -p wa -k authentication'
+  - '-w /etc/security -p wa -k access_policy'
+  - '-w /var/log/faillog -p wa -k logins'
+  - '-w /var/log/lastlog -p wa -k logins'
+  - '-a always,exit -F arch=b64 -S execve -F key=process_start'
+  - '-a always,exit -F arch=b32 -S execve -F key=process_start'
+  - '-w /etc/audit -p wa -k audit_config'
+  - '-w /var/log/audit -p wa -k audit_log'
+  - '-w /etc/astra-syslog.conf -p wa -k astra_events'
+  - '-w /parsec/log/astra/events -p wa -k astra_event_log'
+astra117_audit_immutable: false
+# Непустое значение заменяет /etc/astra-syslog.conf. Пустое — сохраняет профиль ОС.
+astra117_astra_syslog_conf: ''
+astra117_syslog_ng_extra_conf: ''
+
+# РСБ.3: systemd-timesyncd или chrony. Пустой список сохраняет серверы ОС ВНИИФТРИ.
+astra117_time_service: systemd-timesyncd
+astra117_ntp_servers: []
+astra117_ntp_fallback_servers: []
+
+# УПД.1/УПД.2, ЗКУ.2, ЗМУ.3, ЗСВ.6: механизмы PARSEC и ЗПС.
+astra117_mic_enable: false
+astra117_mac_enable: false
+astra117_digsig_enable: false
+astra117_security_tests_enable: false
+
+# ЗКУ.2, ЗМУ.3: регламентный контроль целостности.
+astra117_afick_manage: true
+astra117_afick_initialize: false
+astra117_afick_paths:
+  - /etc
+  - /usr/bin
+  - /usr/sbin
+  - /usr/lib
+  - /var/lib/dpkg
+astra117_afick_extra_paths: []
+astra117_afick_database: /var/lib/afick/afick.db
+astra117_afick_schedule: '*-*-* 03:30:00'
+
+# ЗМУ.6, ЗСВ.6: ограничение программной среды.
+astra117_nochmodx_enable: false
+astra117_interpreters_lock_enable: false
+astra117_bash_lock_enable: false
+astra117_kiosk2_enforce: false
+astra117_kiosk2_complain: false
+astra117_kiosk2_user_profiles: {}
+astra117_kiosk2_system_profiles: {}
+# Пример: astra117_kiosk2_user_profiles: {operator: '/etc/parsec/kiosk2-profiles/standard\n'}
+
+# ЗМУ.7: отключение беспроводных интерфейсов только при явном разрешении.
+astra117_wireless_disable: false
+astra117_wireless_use_networkmanager: true
+
+# ЗСВ.1–ЗСВ.9: KVM/libvirt.
+astra117_virtualization_enable: false
+astra117_kvm_package: astra-kvm-secure
+astra117_libvirt_integrity_control: true
+astra117_libvirt_integrity_image_control: true
+astra117_libvirt_admin_group: libvirt-admin
+astra117_libvirt_keep_security_label: 1
+astra117_libvirt_users: []
+# Пример: [{name: vmadmin, groups: [libvirt-admin, libvirt-adm]}]
+astra117_libvirt_pools: []
+# Пример: [{name: ocfs2-pool, type: dir, path: /mnt/ocfs2-storage, group: libvirt-admin, mode: '0770'}]
+astra117_secdel_enable: false
+astra117_swapwiper_enable: false
+astra117_init_on_alloc_enable: false
+astra117_init_on_free_enable: false
+astra117_iommu_enable: false
+astra117_iommu_vendor: intel
+astra117_iommu_vms: []
+astra117_libvirt_backup_enable: true
+astra117_libvirt_backup_dir: /var/backups/libvirt
+astra117_libvirt_backup_vms: []
+astra117_libvirt_backup_online: false
+astra117_libvirt_backup_schedule: '*-*-* 02:00:00'
+astra117_libvirt_remote_syslog: false
+astra117_libvirt_syslog_server: 127.0.0.1
+astra117_libvirt_syslog_port: 514
+
+# ЗКО.1–ЗКО.8: Docker/Podman, rootless, OVAL.
+astra117_containers_enable: false
+astra117_docker_enable: true
+astra117_podman_enable: false
+astra117_docker_isolation_enable: false
+astra117_container_rootless_users: []
+astra117_container_backup_enable: true
+astra117_container_backup_dir: /var/backups/containers
+astra117_container_backup_paths:
+  - /etc/docker
+  - /etc/containers
+astra117_container_backup_schedule: '*-*-* 02:30:00'
+astra117_oval_manage: true
+astra117_oval_packages: [openscap-scanner, openscap-utils, openscap-common, oval-db]
+astra117_oval_allow_run_without_db: false
+astra117_oval_drop_levels: [critical, high, medium, low, none]
+astra117_oval_auto_update: true
+astra117_oval_update_interval: 24
+astra117_oval_result_expire: 48
+
+# ЗЭП.1/ЗЭП.2/ЗЭП.6.
+astra117_mail_enable: false
+astra117_mail_packages: [exim4, dovecot-imapd, dovecot-pop3d]
+astra117_exim_split_config: true
+astra117_exim_headers_remove: 'X-Mailer:User-Agent:X-Originating-IP:Message-ID'
+astra117_mailbox_inventory_enable: true
+astra117_mailbox_inventory_schedule: '*-*-* 04:00:00'
+
+# ЗОО.3, РСБ.2: подключение узла к существующему Zabbix-серверу.
+astra117_zabbix_agent_enable: false
+astra117_zabbix_server: 192.0.2.50
+astra117_zabbix_server_active: '{{ astra117_zabbix_server }}'
+astra117_zabbix_hostname: '{{ inventory_hostname }}'

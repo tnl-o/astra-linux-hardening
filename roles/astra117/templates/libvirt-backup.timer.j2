@@ -1,0 +1,10 @@
+[Unit]
+Description=Расписание резервного копирования libvirt (Astra 117)
+
+[Timer]
+OnCalendar={{ astra117_libvirt_backup_schedule }}
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

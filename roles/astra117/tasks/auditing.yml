@@ -1,0 +1,131 @@
+---
+- name: Настроить реакцию auditd на заполнение и сбои журнала
+  ansible.builtin.lineinfile:
+    path: /etc/audit/auditd.conf
+    regexp: '^{{ item.key }}\s*='
+    line: '{{ item.key }} = {{ item.value }}'
+  loop:
+    - {key: max_log_file, value: '{{ astra117_audit_max_log_file }}'}
+    - {key: num_logs, value: '{{ astra117_audit_num_logs }}'}
+    - {key: max_log_file_action, value: ROTATE}
+    - {key: space_left, value: '{{ astra117_audit_space_left_mb }}'}
+    - {key: space_left_action, value: SYSLOG}
+    - {key: admin_space_left, value: '{{ astra117_audit_admin_space_left_mb }}'}
+    - {key: admin_space_left_action, value: SYSLOG}
+    - {key: disk_full_action, value: SYSLOG}
+    - {key: disk_error_action, value: SYSLOG}
+    - {key: flush, value: INCREMENTAL_ASYNC}
+  loop_control:
+    label: '{{ item.key }}'
+  notify: restart auditd
+  when: astra117_audit_manage | bool
+
+- name: Найти штатные постоянные правила аудита
+  ansible.builtin.find:
+    paths: /etc/audit/rules.d
+    patterns: '*.rules'
+    excludes: '90-astra117.rules'
+    use_regex: false
+  register: astra117_existing_audit_files
+  when: astra117_audit_manage | bool
+
+- name: Прочитать штатные постоянные правила аудита
+  ansible.builtin.slurp:
+    src: '{{ item.path }}'
+  loop: '{{ astra117_existing_audit_files.files | default([]) }}'
+  register: astra117_existing_audit_contents
+  changed_when: false
+  when: astra117_audit_manage | bool
+
+- name: Исключить дублирующиеся правила аудита
+  ansible.builtin.set_fact:
+    astra117_audit_rule_selection: >-
+      {{ astra117_audit_rules | astra117_dedup_audit_rules(
+           astra117_existing_audit_contents.results | default([])
+           | map(attribute='content') | map('b64decode') | join('\n')) }}
+  when: astra117_audit_manage | bool
+
+- name: Показать правила аудита, уже присутствующие в ОС
+  ansible.builtin.debug:
+    msg: 'Сохранены штатные правила, повторное добавление не требуется: {{ astra117_audit_rule_selection.skipped }}'
+  when: >-
+    astra117_audit_manage | bool
+    and astra117_audit_rule_selection.skipped | length > 0
+
+- name: Установить постоянные правила аудита
+  ansible.builtin.template:
+    src: audit.rules.j2
+    dest: /etc/audit/rules.d/90-astra117.rules
+    owner: root
+    group: root
+    mode: '0600'
+  notify: reload audit rules
+  when: astra117_audit_manage | bool
+
+- name: Защитить каталог журналов auditd
+  ansible.builtin.file:
+    path: /var/log/audit
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  when: astra117_audit_manage | bool
+
+- name: Установить профиль событий Astra при его явном задании
+  ansible.builtin.template:
+    src: astra-syslog.conf.j2
+    dest: /etc/astra-syslog.conf
+    owner: root
+    group: root
+    mode: '0640'
+    backup: true
+  notify: restart syslog-ng
+  when: astra117_astra_syslog_conf | length > 0
+
+- name: Установить дополнительную конфигурацию syslog-ng
+  ansible.builtin.template:
+    src: syslog-ng-extra.conf.j2
+    dest: /etc/syslog-ng/conf.d/90-astra117.conf
+    owner: root
+    group: root
+    mode: '0640'
+  notify: restart syslog-ng
+  when: astra117_syslog_ng_extra_conf | length > 0
+
+- name: Создать каталоги дополнительных настроек времени
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: >-
+    {{ ['/etc/systemd/timesyncd.conf.d'] if astra117_time_service == 'systemd-timesyncd'
+       else ['/etc/chrony/conf.d'] }}
+
+- name: Настроить серверы systemd-timesyncd
+  ansible.builtin.template:
+    src: timesyncd.conf.j2
+    dest: /etc/systemd/timesyncd.conf.d/90-astra117.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart time service
+  when: astra117_time_service == 'systemd-timesyncd' and
+        (astra117_ntp_servers | length > 0 or astra117_ntp_fallback_servers | length > 0)
+
+- name: Настроить серверы chrony
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: /etc/chrony/conf.d/90-astra117.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify: restart time service
+  when: astra117_time_service == 'chrony' and astra117_ntp_servers | length > 0
+
+- name: Включить выбранную службу синхронизации времени
+  ansible.builtin.service:
+    name: '{{ astra117_time_service }}'
+    enabled: true
+    state: started

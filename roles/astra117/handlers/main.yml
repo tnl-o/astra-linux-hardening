@@ -1,0 +1,86 @@
+---
+- name: Перечитать конфигурацию systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+  listen: systemd reload
+
+- name: Обновить конфигурацию GRUB
+  ansible.builtin.command: update-grub
+  changed_when: true
+  listen: update grub
+
+- name: Загрузить постоянные правила auditd
+  ansible.builtin.command: augenrules --load
+  changed_when: true
+  listen: reload audit rules
+
+- name: Перезапустить auditd
+  ansible.builtin.sysvinit:
+    name: auditd
+    state: restarted
+  listen: restart auditd
+
+- name: Перезапустить syslog-ng
+  ansible.builtin.service:
+    name: syslog-ng
+    state: restarted
+  listen: restart syslog-ng
+
+- name: Перезапустить systemd-timesyncd
+  ansible.builtin.service:
+    name: systemd-timesyncd
+    state: restarted
+  listen: restart time service
+
+- name: Перезапустить chrony
+  ansible.builtin.service:
+    name: chrony
+    state: restarted
+  listen: restart time service
+
+- name: Перезапустить libvirtd
+  ansible.builtin.service:
+    name: libvirtd
+    state: restarted
+  listen: restart libvirtd
+
+- name: Перезапустить Docker
+  ansible.builtin.service:
+    name: docker
+    state: restarted
+  listen: restart docker
+
+- name: Перезапустить containerd
+  ansible.builtin.service:
+    name: containerd
+    state: restarted
+  listen: restart docker
+
+- name: Перезапустить oval-dbd
+  ansible.builtin.service:
+    name: oval-dbd
+    state: restarted
+  listen: restart oval-dbd
+
+- name: Собрать и проверить конфигурацию Exim4
+  ansible.builtin.command: /bin/sh -c 'update-exim4.conf && exim4 -bV'
+  changed_when: true
+  listen: rebuild exim4
+
+- name: Перезапустить Exim4
+  ansible.builtin.service:
+    name: exim4
+    state: restarted
+  listen: restart exim4
+
+- name: Перезапустить Dovecot
+  ansible.builtin.service:
+    name: dovecot
+    state: restarted
+  listen: restart dovecot
+
+- name: Перезапустить Zabbix Agent
+  ansible.builtin.service:
+    name: zabbix-agent
+    state: restarted
+  listen: restart zabbix-agent

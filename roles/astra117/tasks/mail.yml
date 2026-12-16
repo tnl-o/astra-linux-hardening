@@ -1,0 +1,99 @@
+---
+- name: Установить защищённые почтовые компоненты
+  ansible.builtin.apt:
+    name: '{{ astra117_mail_packages }}'
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: astra117_manage_packages | bool
+
+- name: Выбрать модульную конфигурацию Exim4
+  ansible.builtin.lineinfile:
+    path: /etc/exim4/update-exim4.conf.conf
+    regexp: "^dc_use_split_config="
+    line: "dc_use_split_config='true'"
+  when: astra117_exim_split_config | bool
+
+- name: Скрыть версию в SMTP-баннере и запретить VRFY/EXPN
+  ansible.builtin.template:
+    src: exim-main.conf.j2
+    dest: /etc/exim4/conf.d/main/00_exim4-config_astra117
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - rebuild exim4
+    - restart exim4
+
+- name: Задать ACL запрета VRFY и EXPN
+  ansible.builtin.template:
+    src: exim-acl.conf.j2
+    dest: /etc/exim4/conf.d/acl/00_exim4-config_astra117
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - rebuild exim4
+    - restart exim4
+
+- name: Удалять служебные заголовки исходящей почты
+  ansible.builtin.lineinfile:
+    path: /etc/exim4/conf.d/transport/30_exim4-config_remote_smtp
+    regexp: '^\s*headers_remove\s*='
+    line: '  headers_remove = {{ astra117_exim_headers_remove }}'
+    insertafter: '^\s*driver\s*=\s*smtp\s*$'
+  notify:
+    - rebuild exim4
+    - restart exim4
+
+- name: Не раскрывать версию Dovecot в приветствии
+  ansible.builtin.lineinfile:
+    path: /etc/dovecot/conf.d/10-master.conf
+    regexp: '^#?\s*login_greeting\s*='
+    line: 'login_greeting = Dovecot ready.'
+  notify: restart dovecot
+
+- name: Включить почтовые службы
+  ansible.builtin.service:
+    name: '{{ item }}'
+    enabled: true
+    state: started
+  loop: [exim4, dovecot]
+
+- name: Создать каталог инвентаризации почтовых ящиков
+  ansible.builtin.file:
+    path: /var/lib/astra117
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  when: astra117_mailbox_inventory_enable | bool
+
+- name: Установить сценарий инвентаризации почтовых ящиков
+  ansible.builtin.template:
+    src: mailbox-inventory.sh.j2
+    dest: /usr/local/sbin/astra117-mailbox-inventory
+    owner: root
+    group: root
+    mode: '0700'
+  when: astra117_mailbox_inventory_enable | bool
+
+- name: Установить расписание инвентаризации почтовых ящиков
+  ansible.builtin.template:
+    src: '{{ item.src }}'
+    dest: '{{ item.dest }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - {src: mailbox-inventory.service.j2, dest: /etc/systemd/system/astra117-mailbox-inventory.service}
+    - {src: mailbox-inventory.timer.j2, dest: /etc/systemd/system/astra117-mailbox-inventory.timer}
+  when: astra117_mailbox_inventory_enable | bool
+
+- name: Включить расписание инвентаризации почтовых ящиков
+  ansible.builtin.systemd:
+    name: astra117-mailbox-inventory.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: astra117_mailbox_inventory_enable | bool

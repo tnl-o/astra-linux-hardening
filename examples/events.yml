@@ -1,0 +1,11 @@
+---
+# Не применяйте пример без адаптации к установленному обновлению syslog-ng-mod-astra.
+# Содержимое должно соответствовать /etc/astra-syslog.conf и РКСЗ.1, п.6.
+astra117_astra_syslog_conf: ''
+# Дополнительные источники/назначения syslog-ng, включая централизованный сбор:
+astra117_syslog_ng_extra_conf: ''
+astra117_ntp_servers:
+  - ntp1.example.local
+  - ntp2.example.local
+astra117_ntp_fallback_servers:
+  - ntp3.example.local

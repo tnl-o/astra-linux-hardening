@@ -1,0 +1,7 @@
+---
+- name: Hardening Astra Linux SE 1.8 по официальным возможностям приказа ФСТЭК №117
+  hosts: astra_endpoints,astra_virtualization,astra_containers,astra_mail
+  become: true
+  gather_facts: true
+  roles:
+    - role: astra117

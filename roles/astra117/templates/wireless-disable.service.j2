@@ -1,0 +1,15 @@
+[Unit]
+Description=Отключение беспроводных интерфейсов (Astra 117, ЗМУ.7)
+After=network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=true
+ExecStart=/usr/sbin/rfkill block all
+{% if astra117_wireless_use_networkmanager | bool %}
+ExecStart=-/usr/bin/nmcli radio all off
+{% endif %}
+
+[Install]
+WantedBy=multi-user.target

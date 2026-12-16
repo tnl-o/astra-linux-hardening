@@ -1,0 +1,48 @@
+---
+- name: Сформировать каталог резервной копии текущего запуска
+  ansible.builtin.set_fact:
+    astra117_current_backup_dir: "{{ astra117_backup_dir }}/{{ ansible_date_time.iso8601_basic }}"
+
+- name: Создать каталог резервных копий
+  ansible.builtin.file:
+    path: '{{ astra117_current_backup_dir }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Проверить наличие файлов для резервного копирования
+  ansible.builtin.stat:
+    path: '{{ item }}'
+  loop:
+    - /etc/pam.d/common-auth
+    - /etc/pam.d/common-password
+    - /etc/login.defs
+    - /etc/default/useradd
+    - /etc/security/limits.conf
+    - /usr/share/fly-wm/theme.master/themerc
+    - /etc/audit/auditd.conf
+    - /etc/astra-syslog.conf
+    - /etc/systemd/timesyncd.conf
+    - /etc/chrony/chrony.conf
+    - /etc/default/grub
+    - /etc/afick.conf
+    - /etc/libvirt/libvirtd.conf
+    - /etc/exim4/update-exim4.conf.conf
+    - /etc/dovecot/dovecot.conf
+    - /etc/zabbix/zabbix_agentd.conf
+  register: astra117_backup_sources
+  changed_when: false
+
+- name: Скопировать исходные файлы
+  ansible.builtin.copy:
+    src: '{{ item.item }}'
+    dest: '{{ astra117_current_backup_dir }}/{{ item.item | basename }}'
+    remote_src: true
+    owner: root
+    group: root
+    mode: '0600'
+  loop: '{{ astra117_backup_sources.results }}'
+  loop_control:
+    label: '{{ item.item }}'
+  when: item.stat.exists

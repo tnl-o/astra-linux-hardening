@@ -1,0 +1,13 @@
+{
+  "Database": {
+    "Path": "/usr/share/oval/history/scan_results.db",
+    "ExpireTime": {{ astra117_oval_result_expire }}
+  },
+  "Update": {
+    "Auto": {{ astra117_oval_auto_update | bool | lower }},
+    "ManifestUrl": "https://dl.astralinux.ru/artifactory/al-oval/oval_meta.json",
+    "TmpDir": "/tmp/oval_temp/",
+    "Interval": {{ astra117_oval_update_interval }},
+    "FoldersForVersionsUrl": "https://dl.astralinux.ru/astra/oval/"
+  }
+}

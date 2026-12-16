@@ -1,0 +1,90 @@
+---
+- name: Собрать сведения о службах
+  ansible.builtin.service_facts:
+
+- name: Проверить базовые службы
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services['auditd.service'].state == 'running'
+      - ansible_facts.services['syslog-ng.service'].state == 'running'
+      - ansible_facts.services[astra117_time_service + '.service'].state == 'running'
+    fail_msg: Одна из служб auditd/syslog-ng/синхронизации времени не запущена.
+
+- name: Прочитать настройки PAM
+  ansible.builtin.slurp:
+    src: '{{ item }}'
+  loop:
+    - /etc/pam.d/common-password
+    - /etc/pam.d/common-auth
+    - /etc/security/limits.d/90-astra117.conf
+    - /etc/audit/rules.d/90-astra117.rules
+  register: astra117_verify_configs
+  changed_when: false
+
+- name: Проверить парольную политику
+  ansible.builtin.assert:
+    that:
+      - "'minlen=' ~ astra117_password_minlen in astra117_verify_configs.results[0].content | b64decode"
+      - "'remember=' ~ astra117_password_remember in astra117_verify_configs.results[0].content | b64decode"
+      - "'deny=' ~ astra117_faillock_deny in astra117_verify_configs.results[1].content | b64decode"
+      - "'inactive=' ~ astra117_account_inactive_days in astra117_verify_configs.results[1].content | b64decode"
+
+- name: Проверить ограничения сеансов и правила аудита
+  ansible.builtin.assert:
+    that:
+      - "'maxlogins ' ~ astra117_max_logins in astra117_verify_configs.results[2].content | b64decode"
+      - "'/etc/shadow' in astra117_verify_configs.results[3].content | b64decode"
+      - "'/parsec/log/astra/events' in astra117_verify_configs.results[3].content | b64decode"
+
+- name: Проверить состояние блокировок PARSEC
+  ansible.builtin.command: '{{ item }} is-enabled'
+  loop: '{{ astra117_verify_switches }}'
+  register: astra117_verify_switch_results
+  changed_when: false
+  failed_when: false
+  vars:
+    astra117_verify_switches: >-
+      {{ (['astra-mic-control'] if astra117_mic_enable | bool else [])
+         + (['astra-mac-control'] if astra117_mac_enable | bool else [])
+         + (['astra-digsig-control'] if astra117_digsig_enable | bool else [])
+         + (['astra-nochmodx-lock'] if astra117_nochmodx_enable | bool else [])
+         + (['astra-interpreters-lock'] if astra117_interpreters_lock_enable | bool else [])
+         + (['astra-bash-lock'] if astra117_bash_lock_enable | bool else [])
+         + (['astra-secdel-control'] if astra117_secdel_enable | bool else [])
+         + (['astra-swapwiper-control'] if astra117_swapwiper_enable | bool else []) }}
+
+- name: Убедиться что запрошенные блокировки активны
+  ansible.builtin.assert:
+    that: ['item.rc == 0']
+    fail_msg: 'Механизм {{ item.item }} не активирован.'
+  loop: '{{ astra117_verify_switch_results.results | default([]) }}'
+  loop_control:
+    label: '{{ item.item }}'
+
+- name: Проверить конфигурацию Exim4
+  ansible.builtin.command: exim4 -bV
+  changed_when: false
+  when: astra117_mail_enable | bool
+
+- name: Проверить состояние libvirt
+  ansible.builtin.command: virsh -c qemu:///system list --all
+  changed_when: false
+  when: astra117_virtualization_enable | bool
+
+- name: Проверить состояние OVAL
+  ansible.builtin.command: oval-db status
+  changed_when: false
+  when: astra117_containers_enable | bool and astra117_oval_manage | bool
+
+- name: Показать текущий перечень событий Astra
+  ansible.builtin.command: astra-admin-events
+  register: astra117_verify_events
+  changed_when: false
+  failed_when: false
+
+- name: Вывести результат проверки
+  ansible.builtin.debug:
+    msg:
+      - 'Базовые файлы и службы проверены.'
+      - 'Запрошенные механизмы PARSEC активны.'
+      - 'Специализированные компоненты проверены согласно включённым профилям.'

@@ -1,0 +1,10 @@
+[Unit]
+Description=Регламентный контроль целостности AFICK (Astra 117)
+Documentation=man:afick
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/afick -k
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

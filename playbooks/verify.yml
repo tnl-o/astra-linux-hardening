@@ -1,0 +1,11 @@
+---
+- name: Проверка применённых настроек без внесения изменений
+  hosts: astra_endpoints,astra_virtualization,astra_containers,astra_mail
+  become: true
+  gather_facts: true
+  tasks:
+    - name: Запустить роль в режиме только проверки
+      ansible.builtin.include_role:
+        name: astra117
+        tasks_from: verify
+      tags: [verify]

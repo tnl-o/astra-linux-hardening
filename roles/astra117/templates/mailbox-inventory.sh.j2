@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+umask 077
+OUT=/var/lib/astra117/mailboxes.txt
+TMP="$OUT.tmp"
+{
+    printf '# Дата: %s\n' "$(date --iso-8601=seconds)"
+    doveadm user '*'
+} > "$TMP"
+mv "$TMP" "$OUT"

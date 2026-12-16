@@ -1,0 +1,12 @@
+---
+# Базовый профиль безопасен для первого прогона на стенде.
+astra117_profile: enhanced
+
+# Специализированные компоненты включаются на соответствующих узлах.
+astra117_virtualization_enable: false
+astra117_containers_enable: false
+astra117_mail_enable: false
+astra117_zabbix_agent_enable: false
+
+# Пример адреса Zabbix-сервера задаётся перед включением агента.
+astra117_zabbix_server: 192.0.2.50

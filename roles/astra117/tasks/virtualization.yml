@@ -1,0 +1,217 @@
+---
+- name: Установить защищённое средство виртуализации
+  ansible.builtin.apt:
+    name: '{{ astra117_kvm_package }}'
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: astra117_manage_packages | bool
+
+- name: Настроить целостность и ролевое управление libvirt
+  ansible.builtin.lineinfile:
+    path: /etc/libvirt/libvirtd.conf
+    regexp: '^#?\s*{{ item.key }}\s*='
+    line: '{{ item.key }} = {{ item.value }}'
+  loop:
+    - {key: integrity_control, value: '{{ astra117_libvirt_integrity_control | int }}'}
+    - {key: integrity_image_control, value: '{{ astra117_libvirt_integrity_image_control | int }}'}
+    - {key: admin_group, value: '"{{ astra117_libvirt_admin_group }}"'}
+    - {key: keep_security_label_on_disks, value: '{{ astra117_libvirt_keep_security_label }}'}
+  loop_control:
+    label: '{{ item.key }}'
+  notify: restart libvirtd
+
+- name: Назначить роли пользователям средства виртуализации
+  ansible.builtin.user:
+    name: '{{ item.name }}'
+    groups: '{{ item.groups }}'
+    append: true
+  loop: '{{ astra117_libvirt_users }}'
+  loop_control:
+    label: '{{ item.name }}'
+
+- name: Создать каталоги пулов хранения виртуальных машин
+  ansible.builtin.file:
+    path: '{{ item.path }}'
+    state: directory
+    owner: '{{ item.owner | default("root") }}'
+    group: '{{ item.group | default("root") }}'
+    mode: '{{ item.mode | default("0750") }}'
+  loop: '{{ astra117_libvirt_pools }}'
+  loop_control:
+    label: '{{ item.name }}'
+
+- name: Проверить регистрацию пулов хранения
+  ansible.builtin.command: 'virsh -c qemu:///system pool-info {{ item.name }}'
+  loop: '{{ astra117_libvirt_pools }}'
+  register: astra117_libvirt_pool_info
+  changed_when: false
+  failed_when: false
+  loop_control:
+    label: '{{ item.name }}'
+
+- name: Зарегистрировать пулы хранения виртуальных машин
+  ansible.builtin.command: >-
+    virsh -c qemu:///system pool-define-as {{ item.item.name }}
+    --type {{ item.item.type | default('dir') }} --target {{ item.item.path }}
+  changed_when: true
+  loop: '{{ astra117_libvirt_pool_info.results | default([]) }}'
+  loop_control:
+    label: '{{ item.item.name }}'
+  when: item.rc != 0
+
+- name: Включить автозапуск пулов хранения
+  ansible.builtin.command: 'virsh -c qemu:///system pool-autostart {{ item.name }}'
+  loop: '{{ astra117_libvirt_pools }}'
+  changed_when: false
+  loop_control:
+    label: '{{ item.name }}'
+
+- name: Прочитать перечень активных пулов
+  ansible.builtin.command: virsh -c qemu:///system pool-list --active --name
+  register: astra117_libvirt_active_pools
+  changed_when: false
+
+- name: Запустить заданные пулы хранения
+  ansible.builtin.command: 'virsh -c qemu:///system pool-start {{ item.name }}'
+  changed_when: true
+  loop: '{{ astra117_libvirt_pools }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when: item.name not in astra117_libvirt_active_pools.stdout
+
+- name: Проверить очистку освобождаемых блоков ФС
+  ansible.builtin.command: astra-secdel-control is-enabled
+  register: astra117_secdel_status
+  changed_when: false
+  failed_when: false
+  when: astra117_secdel_enable | bool
+
+- name: Включить очистку освобождаемых блоков ФС
+  ansible.builtin.command: astra-secdel-control enable
+  changed_when: true
+  when: astra117_secdel_enable | bool and astra117_secdel_status.rc | default(1) != 0
+
+- name: Проверить очистку swap
+  ansible.builtin.command: astra-swapwiper-control is-enabled
+  register: astra117_swapwiper_status
+  changed_when: false
+  failed_when: false
+  when: astra117_swapwiper_enable | bool
+
+- name: Включить очистку разделов swap при завершении работы
+  ansible.builtin.command: astra-swapwiper-control enable
+  changed_when: true
+  when: astra117_swapwiper_enable | bool and astra117_swapwiper_status.rc | default(1) != 0
+
+- name: Сформировать список параметров защиты памяти ядра
+  ansible.builtin.set_fact:
+    astra117_grub_security_args: >-
+      {{ (({'init_on_alloc': '1'} if astra117_init_on_alloc_enable | bool else {})
+         | combine(({'init_on_free': '1'} if astra117_init_on_free_enable | bool else {}))
+         | combine(({(astra117_iommu_vendor + '_iommu'): 'on'} if astra117_iommu_enable | bool else {})))
+         | dict2items }}
+
+- name: Нормализовать существующие параметры защиты памяти GRUB
+  ansible.builtin.replace:
+    path: /etc/default/grub
+    regexp: '(^GRUB_CMDLINE_LINUX_DEFAULT="[^"]*\b{{ item.key }}=)[^"\s]+'
+    replace: '\g<1>{{ item.value }}'
+  loop: '{{ astra117_grub_security_args }}'
+  loop_control:
+    label: '{{ item.key }}'
+  notify: update grub
+  when: astra117_grub_security_args | length > 0
+
+- name: Добавить отсутствующие параметры защиты памяти GRUB
+  ansible.builtin.lineinfile:
+    path: /etc/default/grub
+    regexp: '^(GRUB_CMDLINE_LINUX_DEFAULT="(?![^"]*\b{{ item.key }}=)[^"]*)(")$'
+    line: '\1 {{ item.key }}={{ item.value }}\2'
+    backrefs: true
+  loop: '{{ astra117_grub_security_args }}'
+  loop_control:
+    label: '{{ item.key }}'
+  notify: update grub
+  when: astra117_grub_security_args | length > 0
+
+- name: Установить обработчик IOMMU для XML виртуальных машин
+  ansible.builtin.copy:
+    src: manage_vm_iommu.py
+    dest: /usr/local/sbin/astra117-vm-iommu
+    owner: root
+    group: root
+    mode: '0700'
+  when: astra117_iommu_enable | bool
+
+- name: Настроить IOMMU только в явно указанных виртуальных машинах
+  ansible.builtin.command: >-
+    /usr/local/sbin/astra117-vm-iommu {{ item }} {{ astra117_iommu_vendor }}
+    {{ '--check' if ansible_check_mode | bool else '' }}
+  loop: '{{ astra117_iommu_vms }}'
+  register: astra117_iommu_vm_results
+  changed_when: "'CHANGED' in astra117_iommu_vm_results.stdout | default('')"
+  when: astra117_iommu_enable | bool
+
+- name: Добавить объекты виртуализации в контроль AFICK
+  ansible.builtin.blockinfile:
+    path: /etc/afick.conf
+    marker: '# {mark} ANSIBLE ASTRA117 LIBVIRT'
+    block: "/etc/libvirt ETC\n/usr/share/OVMF ETC\n"
+    owner: root
+    group: root
+    mode: '0640'
+    create: true
+  when: astra117_afick_manage | bool
+
+- name: Настроить отправку событий libvirt на сервер журналов
+  ansible.builtin.replace:
+    path: /etc/syslog-ng/conf.d/mod-astra-libvirtd-remote.conf
+    regexp: '{{ item.regexp }}'
+    replace: '{{ item.replace }}'
+  loop:
+    - {regexp: '(network\(")[0-9A-Fa-f\.:]+(")', replace: '\g<1>{{ astra117_libvirt_syslog_server }}\g<2>'}
+    - {regexp: '^#?\s*destination\(libvirtd_remote_dst\);', replace: 'destination(libvirtd_remote_dst);'}
+  notify: restart syslog-ng
+  when: astra117_libvirt_remote_syslog | bool
+
+- name: Создать каталоги резервного копирования libvirt
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  loop:
+    - '{{ astra117_libvirt_backup_dir }}'
+    - '{{ astra117_libvirt_backup_dir }}/xml'
+  when: astra117_libvirt_backup_enable | bool
+
+- name: Установить сценарий резервного копирования libvirt
+  ansible.builtin.template:
+    src: libvirt-backup.sh.j2
+    dest: /usr/local/sbin/astra117-libvirt-backup
+    owner: root
+    group: root
+    mode: '0700'
+  when: astra117_libvirt_backup_enable | bool
+
+- name: Установить расписание резервного копирования libvirt
+  ansible.builtin.template:
+    src: '{{ item.src }}'
+    dest: '{{ item.dest }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - {src: libvirt-backup.service.j2, dest: /etc/systemd/system/astra117-libvirt-backup.service}
+    - {src: libvirt-backup.timer.j2, dest: /etc/systemd/system/astra117-libvirt-backup.timer}
+  when: astra117_libvirt_backup_enable | bool
+
+- name: Включить расписание резервного копирования libvirt
+  ansible.builtin.systemd:
+    name: astra117-libvirt-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: astra117_libvirt_backup_enable | bool

@@ -1,0 +1,3 @@
+{% for path in astra117_container_paths.results | default([]) | selectattr('stat.exists', 'defined') | selectattr('stat.exists') | map(attribute='item') %}
+{{ path }} ETC
+{% endfor %}

@@ -1,0 +1,165 @@
+---
+- name: Настроить сложность паролей в pam_pwquality
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-password
+    regexp: '^password\s+(requisite|required)\s+pam_pwquality\.so.*$'
+    line: >-
+      password requisite pam_pwquality.so retry={{ astra117_password_retry }}
+      minlen={{ astra117_password_minlen }} dcredit={{ astra117_password_dcredit }}
+      ucredit={{ astra117_password_ucredit }} lcredit={{ astra117_password_lcredit }}
+      ocredit={{ astra117_password_ocredit }}
+    insertbefore: '^password\s+.*pam_unix\.so.*$'
+    backup: true
+  when: astra117_pam_manage | bool
+
+- name: Нормализовать историю паролей pam_unix
+  ansible.builtin.replace:
+    path: /etc/pam.d/common-password
+    regexp: '(^password\s+.*pam_unix\.so.*\bremember=)\d+'
+    replace: '\g<1>{{ astra117_password_remember }}'
+  when: astra117_pam_manage | bool
+
+- name: Добавить историю паролей при её отсутствии
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-password
+    regexp: '^(password\s+.*pam_unix\.so(?:\s+(?!remember=)\S+)*)\s*$'
+    line: '\1 remember={{ astra117_password_remember }}'
+    backrefs: true
+  when: astra117_pam_manage | bool
+
+- name: Настроить предварительную проверку pam_faillock
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-auth
+    regexp: '^auth\s+requisite\s+pam_faillock\.so\s+preauth.*$'
+    line: >-
+      auth requisite pam_faillock.so preauth audit {{ 'per_user' if astra117_faillock_per_user | bool else '' }}
+      deny={{ astra117_faillock_deny }} fail_interval={{ astra117_faillock_interval }}
+      unlock_time={{ astra117_faillock_unlock_time }}
+    insertbefore: '^auth\s+.*$'
+    backup: true
+  when: astra117_pam_manage | bool
+
+- name: Настроить учёт неуспешной аутентификации pam_faillock
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-auth
+    regexp: '^auth\s+requisite\s+pam_faillock\.so\s+authfail.*$'
+    line: >-
+      auth requisite pam_faillock.so authfail audit {{ 'per_user' if astra117_faillock_per_user | bool else '' }}
+      deny={{ astra117_faillock_deny }} fail_interval={{ astra117_faillock_interval }}
+      unlock_time={{ astra117_faillock_unlock_time }}
+    insertafter: '^auth\s+requisite\s+pam_faillock\.so\s+preauth.*$'
+  when: astra117_pam_manage | bool
+
+- name: Настроить блокировку по периоду неиспользования
+  ansible.builtin.lineinfile:
+    path: /etc/pam.d/common-auth
+    regexp: '^auth\s+required\s+pam_lastlog\.so.*$'
+    line: 'auth required pam_lastlog.so inactive={{ astra117_account_inactive_days }}'
+    insertafter: '^auth\s+requisite\s+pam_faillock\.so\s+authfail.*$'
+  when: astra117_pam_manage | bool
+
+- name: Настроить сроки действия паролей
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: '^{{ item.key }}\s+'
+    line: '{{ item.key }} {{ item.value }}'
+  loop:
+    - {key: PASS_MAX_DAYS, value: '{{ astra117_password_max_days }}'}
+    - {key: PASS_MIN_DAYS, value: '{{ astra117_password_min_days }}'}
+    - {key: PASS_WARN_AGE, value: '{{ astra117_password_warn_age }}'}
+  loop_control:
+    label: '{{ item.key }}'
+  when: astra117_pam_manage | bool
+
+- name: Настроить блокировку после устаревания пароля для новых УЗ
+  ansible.builtin.lineinfile:
+    path: /etc/default/useradd
+    regexp: '^INACTIVE=.*$'
+    line: 'INACTIVE={{ astra117_useradd_inactive_days }}'
+  when: astra117_pam_manage | bool
+
+- name: Создать или изменить заданные локальные учётные записи
+  ansible.builtin.user:
+    name: '{{ item.name }}'
+    state: present
+    groups: '{{ item.groups | default(omit) }}'
+    append: true
+    password_lock: '{{ item.locked | default(false) }}'
+    expires: '{{ item.expires | default(omit) }}'
+  loop: '{{ astra117_local_users }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when: item.state | default('present') == 'present'
+
+- name: Удалить только явно указанные локальные учётные записи
+  ansible.builtin.user:
+    name: '{{ item.name }}'
+    state: absent
+    remove: '{{ item.remove | default(false) }}'
+  loop: '{{ astra117_local_users }}'
+  loop_control:
+    label: '{{ item.name }}'
+  when: item.state | default('present') == 'absent'
+
+- name: Задать индивидуальные пределы faillog
+  ansible.builtin.command: "faillog -m {{ item.faillog_max }} -u {{ item.name }}"
+  loop: '{{ astra117_local_users }}'
+  loop_control:
+    label: '{{ item.name }}'
+  changed_when: false
+  when: item.state | default('present') == 'present' and item.faillog_max is defined
+
+- name: Прочитать действующие правила СКПУ
+  ansible.builtin.command: pdac-adm rules
+  register: astra117_pdac_current
+  changed_when: false
+  failed_when: false
+
+- name: Добавить заданные правила идентификации устройств
+  ansible.builtin.command: "pdac-adm rules add '{{ item }}'"
+  changed_when: true
+  loop: '{{ astra117_pdac_rules }}'
+  when: >-
+    astra117_pdac_current.rc == 0 and
+    (item | regex_search('name=([^,]+)', '\1') | first) not in astra117_pdac_current.stdout
+
+- name: Удалить только явно отозванные правила СКПУ
+  ansible.builtin.command: "pdac-adm rules delete '{{ item }}'"
+  changed_when: true
+  loop: '{{ astra117_pdac_rules_absent }}'
+  when: astra117_pdac_current.rc == 0 and item in astra117_pdac_current.stdout
+
+- name: Включить аудит подключения внешних устройств
+  ansible.builtin.command: pdac-adm audit enable
+  changed_when: false
+  when: astra117_pdac_audit_enable | bool and astra117_pdac_current.rc == 0
+
+- name: Настроить ограничение параллельных сеансов
+  ansible.builtin.template:
+    src: limits.conf.j2
+    dest: /etc/security/limits.d/90-astra117.conf
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Проверить наличие глобальной темы Fly
+  ansible.builtin.stat:
+    path: /usr/share/fly-wm/theme.master/themerc
+  register: astra117_fly_theme
+  when: astra117_fly_lock_manage | bool
+
+- name: Настроить автоматическую блокировку сеанса Fly
+  ansible.builtin.lineinfile:
+    path: /usr/share/fly-wm/theme.master/themerc
+    regexp: '^{{ item.key }}='
+    line: '{{ item.key }}={{ item.value }}'
+    insertafter: '^\[Variables\]$'
+  loop:
+    - {key: ScreenSaverDelay, value: '{{ astra117_screensaver_delay }}'}
+    - {key: LockerOnDPMS, value: '{{ astra117_locker_on_dpms | lower }}'}
+    - {key: LockerOnSleep, value: '{{ astra117_locker_on_sleep | lower }}'}
+    - {key: LockerOnSwitch, value: '{{ astra117_locker_on_switch | lower }}'}
+    - {key: LockerOnLid, value: '{{ astra117_locker_on_lid | lower }}'}
+  loop_control:
+    label: '{{ item.key }}'
+  when: astra117_fly_lock_manage | bool and astra117_fly_theme.stat.exists | default(false)

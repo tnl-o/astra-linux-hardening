@@ -1,0 +1,48 @@
+---
+- name: Проверить поддерживаемую ОС и параметры
+  ansible.builtin.import_tasks: preflight.yml
+  tags: [always, preflight]
+
+- name: Сохранить исходные конфигурационные файлы
+  ansible.builtin.import_tasks: backup.yml
+  tags: [always, backup]
+
+- name: Установить базовые компоненты защиты
+  ansible.builtin.import_tasks: packages.yml
+  tags: [packages]
+
+- name: Настроить ИАФ и УПД
+  ansible.builtin.import_tasks: identity_access.yml
+  tags: [iaf, upd, zku, zmu]
+
+- name: Настроить регистрацию событий и синхронизацию времени
+  ansible.builtin.import_tasks: auditing.yml
+  tags: [rsb, zku, zmu]
+
+- name: Настроить МКЦ, МРД, ЗПС и контроль целостности
+  ansible.builtin.import_tasks: integrity.yml
+  tags: [upd, zku, zmu, zsv, integrity]
+
+- name: Настроить ограничение программной среды и беспроводных интерфейсов
+  ansible.builtin.import_tasks: mobile.yml
+  tags: [zmu, zsv, software_control]
+
+- name: Настроить защищённую виртуализацию
+  ansible.builtin.import_tasks: virtualization.yml
+  when: astra117_virtualization_enable | bool
+  tags: [zsv, virtualization]
+
+- name: Настроить защищённую контейнеризацию
+  ansible.builtin.import_tasks: containers.yml
+  when: astra117_containers_enable | bool
+  tags: [zko, containers]
+
+- name: Настроить защищённые почтовые службы
+  ansible.builtin.import_tasks: mail.yml
+  when: astra117_mail_enable | bool
+  tags: [zep, mail]
+
+- name: Настроить мониторинг Zabbix
+  ansible.builtin.import_tasks: monitoring.yml
+  when: astra117_zabbix_agent_enable | bool
+  tags: [rsb, zoo, monitoring]

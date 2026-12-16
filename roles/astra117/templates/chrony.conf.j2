@@ -1,0 +1,4 @@
+# Управляется Ansible, роль astra117. РСБ.3.
+{% for server in astra117_ntp_servers %}
+server {{ server }} iburst
+{% endfor %}

@@ -1,0 +1,39 @@
+---
+- name: Прочитать сведения об операционной системе
+  ansible.builtin.slurp:
+    src: /etc/os-release
+  register: astra117_os_release
+
+- name: Проверить Astra Linux SE 1.8 и согласованность политики
+  ansible.builtin.assert:
+    that:
+      - astra117_os_release.content | b64decode | regex_search('VERSION_ID="?1\\.8') is not none
+      - astra117_profile in ['enhanced', 'maximum']
+      - astra117_time_service in ['systemd-timesyncd', 'chrony']
+      - astra117_iommu_vendor in ['intel', 'amd']
+      - not astra117_mac_enable | bool or astra117_profile == 'maximum'
+      - not astra117_mail_enable | bool or astra117_exim_split_config | bool
+      - astra117_password_minlen | int >= 8
+      - astra117_faillock_deny | int > 0
+      - astra117_max_logins | int > 0
+      - astra117_oval_drop_levels | select('in', ['critical', 'high', 'medium', 'low', 'none']) | list | length == astra117_oval_drop_levels | length
+    fail_msg: Проверьте версию ОС и значения переменных astra117_*.
+
+- name: Проверить явное подтверждение потенциально блокирующих настроек
+  ansible.builtin.assert:
+    that:
+      - astra117_allow_disruptive | bool
+    fail_msg: >-
+      Выбраны МКЦ/МРД/ЗПС, блокировки интерпретаторов, очистка памяти, IOMMU,
+      отключение радиоинтерфейсов или строгий OVAL. После стендовой проверки
+      повторите запуск с astra117_allow_disruptive=true.
+  when: >-
+    (astra117_mic_enable or astra117_mac_enable or astra117_digsig_enable
+    or astra117_nochmodx_enable or astra117_interpreters_lock_enable
+    or astra117_bash_lock_enable or astra117_kiosk2_enforce
+    or astra117_secdel_enable or astra117_swapwiper_enable or astra117_audit_immutable
+    or astra117_init_on_alloc_enable or astra117_init_on_free_enable or astra117_iommu_enable
+    or astra117_wireless_disable or astra117_docker_isolation_enable
+    or astra117_afick_initialize or astra117_security_tests_enable
+    or (astra117_containers_enable and astra117_oval_manage
+        and not astra117_oval_allow_run_without_db)) | bool

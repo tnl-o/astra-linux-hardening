@@ -1,0 +1,9 @@
+---
+galaxy_info:
+  role_name: astra117
+  author: Project team
+  description: Hardening Astra Linux SE 1.8 по официальной таблице возможностей приказа ФСТЭК №117
+  license: MIT
+  min_ansible_version: '2.15'
+  # Целевая ОС проверяется отдельно в tasks/preflight.yml по /etc/os-release.
+dependencies: []

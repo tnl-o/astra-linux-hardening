@@ -1,0 +1,123 @@
+---
+- name: Проверить блокировку установки бита исполнения
+  ansible.builtin.command: astra-nochmodx-lock is-enabled
+  register: astra117_nochmodx_status
+  changed_when: false
+  failed_when: false
+  when: astra117_nochmodx_enable | bool
+
+- name: Запретить пользователям установку бита исполнения
+  ansible.builtin.command: astra-nochmodx-lock enable
+  changed_when: true
+  when: astra117_nochmodx_enable | bool and astra117_nochmodx_status.rc | default(1) != 0
+
+- name: Проверить блокировку интерпретаторов
+  ansible.builtin.command: astra-interpreters-lock is-enabled
+  register: astra117_interpreters_status
+  changed_when: false
+  failed_when: false
+  when: astra117_interpreters_lock_enable | bool
+
+- name: Заблокировать интерпретаторы кроме bash
+  ansible.builtin.command: astra-interpreters-lock enable
+  changed_when: true
+  when: astra117_interpreters_lock_enable | bool and astra117_interpreters_status.rc | default(1) != 0
+
+- name: Проверить блокировку bash
+  ansible.builtin.command: astra-bash-lock is-enabled
+  register: astra117_bash_status
+  changed_when: false
+  failed_when: false
+  when: astra117_bash_lock_enable | bool
+
+- name: Заблокировать bash для непривилегированных пользователей
+  ansible.builtin.command: astra-bash-lock enable
+  changed_when: true
+  when: astra117_bash_lock_enable | bool and astra117_bash_status.rc | default(1) != 0
+
+- name: Создать каталоги профилей Киоск-2
+  ansible.builtin.file:
+    path: '{{ item }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - /etc/parsec/kiosk2
+    - /etc/parsec/kiosk2-profiles
+  when: astra117_kiosk2_user_profiles | length > 0 or astra117_kiosk2_system_profiles | length > 0
+
+- name: Установить пользовательские профили Киоск-2
+  ansible.builtin.copy:
+    content: '{{ item.value }}'
+    dest: '/etc/parsec/kiosk2/{{ item.key }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop: '{{ astra117_kiosk2_user_profiles | dict2items }}'
+  loop_control:
+    label: '{{ item.key }}'
+
+- name: Установить системные профили Киоск-2
+  ansible.builtin.copy:
+    content: '{{ item.value }}'
+    dest: '/etc/parsec/kiosk2-profiles/{{ item.key }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop: '{{ astra117_kiosk2_system_profiles | dict2items }}'
+  loop_control:
+    label: '{{ item.key }}'
+
+- name: Включить принудительный режим Киоск-2
+  ansible.builtin.copy:
+    content: "1\n"
+    dest: /etc/parsec/kiosk2_enforce
+    owner: root
+    group: root
+    mode: '0644'
+  when: astra117_kiosk2_enforce | bool
+
+- name: Включить диагностический режим Киоск-2
+  ansible.builtin.copy:
+    content: "1\n"
+    dest: /etc/parsec/kiosk2_complain
+    owner: root
+    group: root
+    mode: '0644'
+  when: astra117_kiosk2_complain | bool and not astra117_kiosk2_enforce | bool
+
+- name: Проверить наличие NetworkManager
+  ansible.builtin.stat:
+    path: /usr/bin/nmcli
+  register: astra117_nmcli
+  when: astra117_wireless_disable | bool and astra117_wireless_use_networkmanager | bool
+
+- name: Отключить радиоинтерфейсы через NetworkManager
+  ansible.builtin.command: nmcli radio all off
+  changed_when: false
+  when: >-
+    astra117_wireless_disable | bool and astra117_wireless_use_networkmanager | bool
+    and astra117_nmcli.stat.exists | default(false)
+
+- name: Заблокировать все устройства rfkill
+  ansible.builtin.command: rfkill block all
+  changed_when: false
+  when: astra117_wireless_disable | bool
+
+- name: Сохранить отключение беспроводных интерфейсов после перезагрузки
+  ansible.builtin.template:
+    src: wireless-disable.service.j2
+    dest: /etc/systemd/system/astra117-wireless-disable.service
+    owner: root
+    group: root
+    mode: '0644'
+  when: astra117_wireless_disable | bool
+
+- name: Включить службу блокировки беспроводных интерфейсов
+  ansible.builtin.systemd:
+    name: astra117-wireless-disable.service
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: astra117_wireless_disable | bool

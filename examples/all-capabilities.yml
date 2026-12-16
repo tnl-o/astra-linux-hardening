@@ -1,0 +1,37 @@
+---
+# Пример максимального профиля после стендовой проверки и резервного копирования.
+astra117_profile: maximum
+astra117_allow_disruptive: true
+astra117_mic_enable: true
+astra117_mac_enable: true
+astra117_digsig_enable: true
+astra117_security_tests_enable: true
+astra117_afick_initialize: true
+astra117_nochmodx_enable: true
+astra117_interpreters_lock_enable: true
+astra117_bash_lock_enable: true
+astra117_kiosk2_complain: true
+# Включать только после заполнения профилей Киоск-2:
+astra117_kiosk2_enforce: false
+astra117_wireless_disable: true
+astra117_audit_immutable: true
+
+astra117_virtualization_enable: true
+astra117_secdel_enable: true
+astra117_swapwiper_enable: true
+astra117_init_on_alloc_enable: true
+astra117_init_on_free_enable: true
+astra117_iommu_enable: true
+astra117_iommu_vendor: intel
+# Обязательно заменить на перечень ВМ, для которых разрешено изменение XML:
+astra117_iommu_vms: []
+
+astra117_containers_enable: true
+astra117_docker_enable: true
+astra117_podman_enable: true
+astra117_docker_isolation_enable: true
+astra117_oval_allow_run_without_db: false
+
+astra117_mail_enable: true
+astra117_zabbix_agent_enable: true
+astra117_zabbix_server: 192.0.2.50

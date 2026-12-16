@@ -1,0 +1,14 @@
+---
+astra117_containers_enable: true
+astra117_docker_enable: true
+astra117_podman_enable: true
+astra117_container_rootless_users:
+  - containeruser
+astra117_oval_allow_run_without_db: false
+astra117_oval_drop_levels: [critical, high, medium, low, none]
+astra117_container_backup_paths:
+  - /etc/docker
+  - /etc/containers
+  # Добавить каталоги образов при необходимости их архивирования:
+  # - /var/lib/docker/image
+  # - /var/lib/containers/storage/overlay-images

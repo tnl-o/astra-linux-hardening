@@ -1,0 +1,147 @@
+---
+- name: Установить средства контейнеризации и сканирования
+  ansible.builtin.apt:
+    name: >-
+      {{ (['docker.io', 'containerd'] if astra117_docker_enable | bool else [])
+         + (['podman'] if astra117_podman_enable | bool else [])
+         + (['rootless-helper-astra'] if astra117_container_rootless_users | length > 0 else [])
+         + (astra117_oval_packages if astra117_oval_manage | bool else []) }}
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: astra117_manage_packages | bool
+
+- name: Включить Docker и containerd
+  ansible.builtin.service:
+    name: '{{ item }}'
+    enabled: true
+    state: started
+  loop: [containerd, docker]
+  when: astra117_docker_enable | bool
+
+- name: Проверить изоляцию Docker на уровне МКЦ
+  ansible.builtin.command: astra-docker-isolation is-enabled
+  register: astra117_docker_isolation_status
+  changed_when: false
+  failed_when: false
+  when: astra117_docker_enable | bool and astra117_docker_isolation_enable | bool
+
+- name: Включить изоляцию Docker на пониженном уровне целостности
+  ansible.builtin.command: astra-docker-isolation enable
+  changed_when: true
+  notify: restart docker
+  when: >-
+    astra117_docker_enable | bool and astra117_docker_isolation_enable | bool
+    and astra117_docker_isolation_status.rc | default(1) != 0
+
+- name: Экранировать имена пользователей rootless Docker
+  ansible.builtin.command: "systemd-escape '{{ item }}'"
+  loop: '{{ astra117_container_rootless_users }}'
+  register: astra117_rootless_names
+  changed_when: false
+  when: astra117_docker_enable | bool
+
+- name: Включить rootless Docker для заданных пользователей
+  ansible.builtin.systemd:
+    name: 'rootless-docker@{{ item.stdout }}'
+    enabled: true
+    state: started
+  loop: '{{ astra117_rootless_names.results | default([]) }}'
+  loop_control:
+    label: '{{ item.item }}'
+  when: astra117_docker_enable | bool and item.rc == 0
+
+- name: Проверить каталоги контейнеризации для AFICK
+  ansible.builtin.stat:
+    path: '{{ item }}'
+  loop:
+    - /etc/docker
+    - /etc/containers
+    - /var/lib/docker/image
+    - /var/lib/docker/overlay2
+    - /var/lib/containers/storage/overlay-containers
+    - /var/lib/containers/storage/overlay-images
+  register: astra117_container_paths
+  changed_when: false
+  when: astra117_afick_manage | bool
+
+- name: Добавить существующие каталоги контейнеризации в AFICK
+  ansible.builtin.blockinfile:
+    path: /etc/afick.conf
+    marker: '# {mark} ANSIBLE ASTRA117 CONTAINERS'
+    block: '{{ lookup("template", "afick-containers.j2") }}'
+    owner: root
+    group: root
+    mode: '0640'
+    create: true
+  when: astra117_afick_manage | bool
+
+- name: Настроить блокирующую политику OVAL для Docker и Podman
+  ansible.builtin.template:
+    src: oval-engine.json.j2
+    dest: '/usr/share/oval/conf/{{ item }}.json'
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+  loop: '{{ (["docker"] if astra117_docker_enable | bool else []) + (["podman"] if astra117_podman_enable | bool else []) }}'
+  vars:
+    astra117_oval_engine: '{{ item }}'
+  notify: restart oval-dbd
+  when: astra117_oval_manage | bool
+
+- name: Настроить обновление OVAL-описаний
+  ansible.builtin.template:
+    src: oval-daemon.json.j2
+    dest: /usr/share/oval/conf/daemon.json
+    owner: root
+    group: root
+    mode: '0644'
+    backup: true
+  notify: restart oval-dbd
+  when: astra117_oval_manage | bool
+
+- name: Включить службу OVAL
+  ansible.builtin.service:
+    name: oval-dbd
+    enabled: true
+    state: started
+  when: astra117_oval_manage | bool
+
+- name: Создать каталог резервных копий контейнерной конфигурации
+  ansible.builtin.file:
+    path: '{{ astra117_container_backup_dir }}'
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+  when: astra117_container_backup_enable | bool
+
+- name: Установить сценарий резервного копирования контейнерной конфигурации
+  ansible.builtin.template:
+    src: container-backup.sh.j2
+    dest: /usr/local/sbin/astra117-container-backup
+    owner: root
+    group: root
+    mode: '0700'
+  when: astra117_container_backup_enable | bool
+
+- name: Установить расписание резервного копирования контейнеров
+  ansible.builtin.template:
+    src: '{{ item.src }}'
+    dest: '{{ item.dest }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - {src: container-backup.service.j2, dest: /etc/systemd/system/astra117-container-backup.service}
+    - {src: container-backup.timer.j2, dest: /etc/systemd/system/astra117-container-backup.timer}
+  when: astra117_container_backup_enable | bool
+
+- name: Включить расписание резервного копирования контейнеров
+  ansible.builtin.systemd:
+    name: astra117-container-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: astra117_container_backup_enable | bool

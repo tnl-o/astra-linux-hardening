@@ -1,0 +1,103 @@
+---
+- name: Проверить состояние МКЦ
+  ansible.builtin.command: astra-mic-control is-enabled
+  register: astra117_mic_status
+  changed_when: false
+  failed_when: false
+  when: astra117_mic_enable | bool
+
+- name: Включить мандатный контроль целостности
+  ansible.builtin.command: astra-mic-control enable
+  changed_when: true
+  register: astra117_mic_changed
+  when: astra117_mic_enable | bool and astra117_mic_status.rc | default(1) != 0
+
+- name: Проверить состояние МРД
+  ansible.builtin.command: astra-mac-control is-enabled
+  register: astra117_mac_status
+  changed_when: false
+  failed_when: false
+  when: astra117_mac_enable | bool
+
+- name: Включить мандатное управление доступом
+  ansible.builtin.command: astra-mac-control enable
+  changed_when: true
+  register: astra117_mac_changed
+  when: astra117_mac_enable | bool and astra117_mac_status.rc | default(1) != 0
+
+- name: Проверить состояние ЗПС
+  ansible.builtin.command: astra-digsig-control is-enabled
+  register: astra117_digsig_status
+  changed_when: false
+  failed_when: false
+  when: astra117_digsig_enable | bool
+
+- name: Включить замкнутую программную среду
+  ansible.builtin.command: astra-digsig-control enable
+  changed_when: true
+  register: astra117_digsig_changed
+  when: astra117_digsig_enable | bool and astra117_digsig_status.rc | default(1) != 0
+
+- name: Включить автоматические тесты подсистемы безопасности
+  ansible.builtin.command: astra-security-tests enable
+  changed_when: false
+  when: astra117_security_tests_enable | bool
+
+- name: Сообщить о необходимости контролируемой перезагрузки
+  ansible.builtin.debug:
+    msg: >-
+      Изменены МКЦ/МРД/ЗПС. Проверьте журнал задач и выполните контролируемую
+      перезагрузку узла; перед этим убедитесь в наличии аварийного локального доступа.
+  when: >-
+    (astra117_mic_changed.changed | default(false))
+    or (astra117_mac_changed.changed | default(false))
+    or (astra117_digsig_changed.changed | default(false))
+
+- name: Добавить объекты регламентного контроля целостности AFICK
+  ansible.builtin.blockinfile:
+    path: /etc/afick.conf
+    marker: '# {mark} ANSIBLE ASTRA117'
+    block: '{{ lookup("template", "afick-paths.j2") }}'
+    owner: root
+    group: root
+    mode: '0640'
+    create: true
+  when: astra117_afick_manage | bool
+
+- name: Проверить наличие эталонной базы AFICK
+  ansible.builtin.stat:
+    path: '{{ astra117_afick_database }}'
+  register: astra117_afick_db
+  when: astra117_afick_manage | bool
+
+- name: Создать эталонную базу AFICK после проверки состояния ОС
+  ansible.builtin.command: afick -i
+  changed_when: true
+  when: >-
+    astra117_afick_manage | bool and astra117_afick_initialize | bool
+    and not astra117_afick_db.stat.exists | default(false)
+
+- name: Установить задание регламентной проверки AFICK
+  ansible.builtin.template:
+    src: '{{ item.src }}'
+    dest: '{{ item.dest }}'
+    owner: root
+    group: root
+    mode: '0644'
+  loop:
+    - {src: afick-check.service.j2, dest: /etc/systemd/system/astra117-afick-check.service}
+    - {src: afick-check.timer.j2, dest: /etc/systemd/system/astra117-afick-check.timer}
+  notify: systemd reload
+  when: >-
+    astra117_afick_manage | bool
+    and (astra117_afick_db.stat.exists | default(false) or astra117_afick_initialize | bool)
+
+- name: Включить расписание проверки AFICK
+  ansible.builtin.systemd:
+    name: astra117-afick-check.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: >-
+    astra117_afick_manage | bool
+    and (astra117_afick_db.stat.exists | default(false) or astra117_afick_initialize | bool)

@@ -1,0 +1,20 @@
+---
+- name: Установить пакеты базовой защиты
+  ansible.builtin.apt:
+    name: >-
+      {{ ['auditd', 'syslog-ng', 'syslog-ng-mod-python', 'syslog-ng-mod-astra',
+          'astra-admin-events', 'astra-event-watcher', 'astra-safepolicy',
+          'libpam-pwquality', 'util-linux']
+         + (['afick'] if astra117_afick_manage | bool else [])
+         + (['chrony'] if astra117_time_service == 'chrony' else []) }}
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: astra117_manage_packages | bool
+
+- name: Включить службы аудита и журналирования
+  ansible.builtin.service:
+    name: '{{ item }}'
+    enabled: true
+    state: started
+  loop: [auditd, syslog-ng]

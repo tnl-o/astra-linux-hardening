@@ -1,0 +1,12 @@
+---
+astra117_virtualization_enable: true
+astra117_kvm_package: astra-kvm-secure
+# Для серверного варианта при наличии в репозитории:
+# astra117_kvm_package: astra-kvm-secure-headless
+astra117_libvirt_users:
+  - name: vmadmin
+    groups: [libvirt-admin, libvirt-adm]
+astra117_libvirt_remote_syslog: false
+astra117_libvirt_syslog_server: 192.0.2.60
+astra117_libvirt_backup_online: false
+astra117_libvirt_backup_vms: []

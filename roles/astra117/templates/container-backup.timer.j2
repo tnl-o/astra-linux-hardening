@@ -1,0 +1,10 @@
+[Unit]
+Description=Расписание резервного копирования Docker/Podman (Astra 117)
+
+[Timer]
+OnCalendar={{ astra117_container_backup_schedule }}
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target

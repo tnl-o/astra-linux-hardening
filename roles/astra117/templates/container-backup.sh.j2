@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+umask 077
+DEST='{{ astra117_container_backup_dir }}'
+STAMP="$(date +%Y%m%dT%H%M%S)"
+LIST=''
+{% for path in astra117_container_backup_paths %}
+[ ! -e '{{ path }}' ] || LIST="$LIST '{{ path }}'"
+{% endfor %}
+if [ -n "$LIST" ]; then
+    eval "tar --xattrs --acls -czf '$DEST/container-config-$STAMP.tar.gz' $LIST"
+fi
+find "$DEST" -name 'container-config-*.tar.gz' -type f -mtime +{{ astra117_container_backup_retention_days | default(30) }} -delete

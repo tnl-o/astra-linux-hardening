@@ -1,0 +1,12 @@
+{
+  "engine": "{{ astra117_oval_engine }}",
+  "allow-run-wo-oval-file": {{ astra117_oval_allow_run_without_db | bool | lower }},
+  "levels": {
+{% for level in ['critical', 'high', 'medium', 'low', 'none'] %}
+    "{{ level }}": {
+      "enabled": true,
+      "drop": {{ (level in astra117_oval_drop_levels) | bool | lower }}
+    }{{ ',' if not loop.last else '' }}
+{% endfor %}
+  }
+}
