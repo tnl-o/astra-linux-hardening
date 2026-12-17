@@ -53,9 +53,6 @@
     line: 'login_greeting = Dovecot ready.'
   notify: restart dovecot
 
-- name: Собрать и проверить изменённую конфигурацию почтовых служб
-  ansible.builtin.meta: flush_handlers
-
 - name: Включить почтовые службы
   ansible.builtin.service:
     name: '{{ item }}'

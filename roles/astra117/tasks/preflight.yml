@@ -13,8 +13,17 @@
       - astra117_iommu_vendor in ['intel', 'amd']
       - not astra117_mac_enable | bool or astra117_profile == 'maximum'
       - not astra117_mail_enable | bool or astra117_exim_split_config | bool
-      - astra117_password_minlen | int >= 8
-      - astra117_faillock_deny | int > 0
+      - astra117_password_minlen | int >= 12
+      - astra117_password_lcredit | int <= -1
+      - astra117_password_ucredit | int <= -1
+      - astra117_password_dcredit | int <= -1
+      - astra117_password_ocredit | int <= -1
+      - astra117_password_remember | int >= 1
+      - astra117_password_max_days | int > 0
+      - astra117_password_max_days | int <= 90
+      - astra117_faillock_deny | int >= 1
+      - astra117_faillock_deny | int <= 5
+      - astra117_faillock_unlock_time | int >= 900
       - astra117_max_logins | int > 0
       - astra117_oval_drop_levels | select('in', ['critical', 'high', 'medium', 'low', 'none']) | list | length == astra117_oval_drop_levels | length
     fail_msg: Проверьте версию ОС и значения переменных astra117_*.

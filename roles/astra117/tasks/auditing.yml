@@ -20,6 +20,81 @@
   notify: restart auditd
   when: astra117_audit_manage | bool
 
+- name: Проверить базовую ссылку правил syslog-ng-mod-astra
+  ansible.builtin.stat:
+    path: /etc/audit/rules.d/astra-syslog.rules
+    follow: false
+  register: astra117_audit_syslog_generic
+  when: astra117_audit_manage | bool
+
+- name: Проверить профильную ссылку правил Astra Linux SE
+  ansible.builtin.stat:
+    path: /etc/audit/rules.d/astra-syslog-se.rules
+    follow: false
+  register: astra117_audit_syslog_se
+  when: astra117_audit_manage | bool
+
+- name: Проверить безопасность устранения дублирующихся правил Astra
+  ansible.builtin.assert:
+    that:
+      - >-
+        not astra117_audit_syslog_generic.stat.exists
+        or not astra117_audit_syslog_se.stat.exists
+        or (astra117_audit_syslog_generic.stat.islnk | default(false)
+            and astra117_audit_syslog_generic.stat.lnk_source ==
+                '/usr/share/syslog-ng-mod-astra/audit-configuration/astra-syslog.rules')
+    fail_msg: >-
+      Одновременно найдены astra-syslog.rules и astra-syslog-se.rules, но базовый
+      путь не является ожидаемой ссылкой пакета syslog-ng-mod-astra.
+      Проверьте файлы вручную; роль не удаляет неизвестную локальную конфигурацию.
+  when: astra117_audit_manage | bool
+
+- name: Исключить базовые правила при наличии профиля Astra Linux SE
+  ansible.builtin.file:
+    path: /etc/audit/rules.d/astra-syslog.rules
+    state: absent
+  notify: reload audit rules
+  when: >-
+    astra117_audit_manage | bool
+    and astra117_audit_syslog_se.stat.exists
+    and astra117_audit_syslog_generic.stat.exists
+    and astra117_audit_syslog_generic.stat.islnk | default(false)
+    and astra117_audit_syslog_generic.stat.lnk_source ==
+        '/usr/share/syslog-ng-mod-astra/audit-configuration/astra-syslog.rules'
+
+- name: Найти штатные постоянные правила аудита
+  ansible.builtin.find:
+    paths: /etc/audit/rules.d
+    patterns: '*.rules'
+    excludes: '90-astra117.rules'
+    use_regex: false
+    follow: true
+  register: astra117_existing_audit_files
+  when: astra117_audit_manage | bool
+
+- name: Прочитать штатные постоянные правила аудита
+  ansible.builtin.slurp:
+    src: '{{ item.path }}'
+  loop: '{{ astra117_existing_audit_files.files | default([]) }}'
+  register: astra117_existing_audit_contents
+  changed_when: false
+  when: astra117_audit_manage | bool
+
+- name: Исключить дублирующиеся правила аудита
+  ansible.builtin.set_fact:
+    astra117_audit_rule_selection: >-
+      {{ astra117_audit_rules | astra117_dedup_audit_rules(
+           astra117_existing_audit_contents.results | default([])
+           | map(attribute='content') | map('b64decode') | join('\n')) }}
+  when: astra117_audit_manage | bool
+
+- name: Показать правила аудита, уже присутствующие в ОС
+  ansible.builtin.debug:
+    msg: 'Сохранены штатные правила, повторное добавление не требуется: {{ astra117_audit_rule_selection.skipped }}'
+  when: >-
+    astra117_audit_manage | bool
+    and astra117_audit_rule_selection.skipped | length > 0
+
 - name: Установить постоянные правила аудита
   ansible.builtin.template:
     src: audit.rules.j2

@@ -28,15 +28,19 @@ def _without_key(rule):
 
 
 def _watch_signature(rule):
+    """Возвращает путь для -w и эквивалентных -a ... -F path/dir= правил."""
     tokens = _tokens(rule)
-    if not tokens or tokens[0] != '-w' or len(tokens) < 2:
+    if not tokens:
         return None
-    permissions = None
-    if '-p' in tokens:
-        index = tokens.index('-p')
-        if index + 1 < len(tokens):
-            permissions = tokens[index + 1]
-    return tokens[1], permissions
+    if tokens[0] == '-w' and len(tokens) >= 2:
+        return tokens[1]
+    if tokens[0] == '-a':
+        for index, token in enumerate(tokens[:-1]):
+            if token == '-F':
+                field = tokens[index + 1]
+                if field.startswith('path=') or field.startswith('dir='):
+                    return field.split('=', 1)[1]
+    return None
 
 
 def dedup_audit_rules(candidates, existing_text):

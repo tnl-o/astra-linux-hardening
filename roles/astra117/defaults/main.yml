@@ -6,6 +6,8 @@ astra117_manage_packages: true
 astra117_backup_dir: /var/backups/astra117
 
 # ИАФ.1/ИАФ.3, УПД.3/УПД.4: локальная парольная политика и блокировки.
+# Минимальные пороги ИАФ.3 контролируются preflight; остальные значения —
+# локальная стартовая политика проекта, а не универсальные нормативные числа.
 astra117_pam_manage: true
 astra117_password_minlen: 12
 astra117_password_retry: 3
@@ -20,7 +22,7 @@ astra117_password_warn_age: 7
 astra117_faillock_deny: 5
 astra117_faillock_per_user: true
 astra117_faillock_interval: 900
-astra117_faillock_unlock_time: 600
+astra117_faillock_unlock_time: 900
 astra117_account_inactive_days: 90
 astra117_useradd_inactive_days: 30
 
